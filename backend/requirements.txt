@@ -1,0 +1,9 @@
+
+fastapi
+uvicorn
+openai
+python-dotenv
+sqlalchemy
+email-validator
+pwdlib[argon2]
+PyJWT
