@@ -13,31 +13,40 @@ from pwdlib import PasswordHash
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-import models
 from database import Base, engine, get_db
 from models import User, Conversation, Message
 from schemas import UserCreate, UserLogin, UserResponse
 
+# Load environment variables
 load_dotenv()
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 
 if not SECRET_KEY:
-    raise RuntimeError("SECRET_KEY is missing from .env")
+    raise RuntimeError("SECRET_KEY is missing")
 
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
+# OpenAI client
 client = OpenAI()
+
+# Password hashing
 password_hash = PasswordHash.recommended()
 
+# Create database tables
 Base.metadata.create_all(bind=engine)
 
+# FastAPI application
 app = FastAPI(title="Nova AI API")
 
+# CORS configuration
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "https://nova-ai-six-ivory.vercel.app"
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -182,8 +191,6 @@ def signin(
 
 
 # AI chat endpoint
-# Signed-in users have their messages saved.
-# Guests can still chat without saving account history.
 
 @app.post("/chat")
 def chat(
@@ -194,6 +201,7 @@ def chat(
     current_user = None
     conversation = None
 
+    # Optional authentication for guest users
     if credentials is not None:
         try:
             payload = jwt.decode(
@@ -220,6 +228,7 @@ def chat(
                 detail="Invalid or expired login session"
             )
 
+    # Create or retrieve conversation for signed-in users
     if current_user:
         if request.conversation_id is not None:
             conversation = db.query(Conversation).filter(
@@ -241,6 +250,7 @@ def chat(
             db.add(conversation)
             db.flush()
 
+    # Generate AI response
     try:
         response = client.responses.create(
             model="gpt-6-luna",
@@ -249,6 +259,7 @@ def chat(
 
         reply = response.output_text
 
+        # Save messages for signed-in users
         if current_user and conversation:
             user_message = Message(
                 role="user",
@@ -267,6 +278,7 @@ def chat(
             db.commit()
 
             conversation_id = conversation.id
+
         else:
             conversation_id = None
 
@@ -285,7 +297,7 @@ def chat(
         )
 
 
-# Get all conversations belonging to signed-in user
+# Get all conversations
 
 @app.get("/conversations")
 def get_conversations(
@@ -309,7 +321,7 @@ def get_conversations(
     ]
 
 
-# Get messages from one conversation
+# Get one conversation with messages
 
 @app.get("/conversations/{conversation_id}")
 def get_conversation(
